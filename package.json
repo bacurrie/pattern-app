@@ -1,0 +1,29 @@
+{
+  "name": "pattern-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Open-source sewing pattern editor with a 3D proportion preview (FreeSewing + three.js, no UI framework).",
+  "author": "Benjamin Alexander Currie",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@freesewing/brian": "4.10.2",
+    "@freesewing/config": "4.10.2",
+    "@freesewing/core": "4.10.2",
+    "@freesewing/models": "4.10.2",
+    "@freesewing/plugin-annotations": "4.10.2",
+    "@freesewing/plugin-transform": "4.10.2",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.187.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.2"
+  }
+}

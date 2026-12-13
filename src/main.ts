@@ -1,0 +1,165 @@
+// Wires the page together: project state -> draft -> pattern view + 3D view.
+import './style.css'
+import type { Project } from './project'
+import { downloadProject, loadLocal, newProject, readProjectFile, saveLocal } from './project'
+import { draftProject } from './draft'
+import { DESIGNS } from './designs'
+import { findPreset } from './presets'
+import { fillPresetSelect, renderMeasurements, renderOptions } from './controls'
+import { PatternView } from './pattern-view'
+import { Viewer } from './three/viewer'
+import type { ViewerMode } from './three/viewer'
+import { buildBody, buildGarment } from './three/body'
+import { formatLength } from './units'
+import type { Unit } from './units'
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
+
+let project: Project = loadLocal() ?? newProject()
+
+const patternView = new PatternView($('pattern-stage'))
+const viewer = new Viewer($('viewer-stage'))
+
+// ---- Redraw (coalesced to one per animation frame) -------------------------
+let queued = false
+function update(): void {
+  if (queued) return
+  queued = true
+  requestAnimationFrame(() => {
+    queued = false
+    redraw()
+  })
+}
+
+function redraw(): void {
+  const result = draftProject(project)
+  const status = $('pattern-status')
+  if (result.missing.length) {
+    patternView.clear()
+    status.textContent = 'Fill in: ' + result.missing.join(', ')
+  } else if (result.errors.length) {
+    patternView.clear()
+    status.textContent = 'FreeSewing could not draft this: ' + result.errors[0]
+  } else {
+    patternView.show(result.svg)
+    status.textContent = 'Front and back are half pieces (cut on the fold). Drawn in millimetres.'
+  }
+
+  const body = buildBody(project.measurements)
+  const shell = result.metrics ? buildGarment(body, result.metrics) : null
+  viewer.setFigure(body, shell)
+
+  const m = result.metrics
+  const u = project.units
+  $('preview-status').textContent = m
+    ? 'Chest ' + formatLength(m.chestCirc, u) + ' (' + ease(m.chestCirc, project.measurements.chest, u) + ' ease) · length ' + formatLength(m.length, u) +
+      ' · sleeve ' + formatLength(m.sleeveLength, u) + (shell?.tight.length ? ' · tighter than body at: ' + shell.tight.join(', ') : '')
+    : 'Mannequin only (no pattern drafted).'
+  saveLocal(project)
+}
+
+function ease(garment: number, body: number | undefined, u: Unit): string {
+  if (!body) return '?'
+  const d = garment - body
+  return (d >= 0 ? '+' : '−') + formatLength(Math.abs(d), u)
+}
+
+// ---- Controls ---------------------------------------------------------------
+const onChange = (rebuild = false) => {
+  if (rebuild) renderOptions($('options'), project, onChange)
+  ;($('preset') as HTMLSelectElement).value = project.preset ?? ''
+  update()
+}
+
+function syncForm(): void {
+  ;($('project-name') as HTMLInputElement).value = project.name
+  const design = $('design') as HTMLSelectElement
+  design.replaceChildren(...DESIGNS.map((d) => new Option(d.label, d.id)))
+  design.value = project.design
+  fillPresetSelect($('preset') as HTMLSelectElement, project)
+  for (const r of document.querySelectorAll<HTMLInputElement>('input[name="units"]')) r.checked = r.value === project.units
+  ;($('sa') as HTMLInputElement).value = String(project.sa)
+  ;($('complete') as HTMLInputElement).checked = project.complete
+  renderMeasurements($('measurements'), project, onChange)
+  renderOptions($('options'), project, onChange)
+  update()
+}
+
+$('project-name').addEventListener('input', (e) => {
+  project.name = (e.target as HTMLInputElement).value
+  saveLocal(project)
+})
+$('design').addEventListener('change', (e) => {
+  project.design = (e.target as HTMLSelectElement).value
+  project.options = {}
+  syncForm()
+})
+$('preset').addEventListener('change', (e) => {
+  const preset = findPreset((e.target as HTMLSelectElement).value)
+  if (!preset) return
+  project.preset = preset.id
+  project.measurements = { ...preset.measurements }
+  renderMeasurements($('measurements'), project, onChange)
+  update()
+})
+for (const r of document.querySelectorAll<HTMLInputElement>('input[name="units"]'))
+  r.addEventListener('change', () => {
+    project.units = r.value as Unit
+    renderMeasurements($('measurements'), project, onChange)
+    update()
+  })
+$('sa').addEventListener('input', (e) => {
+  const v = parseFloat((e.target as HTMLInputElement).value)
+  if (Number.isFinite(v) && v >= 0) project.sa = v
+  update()
+})
+$('complete').addEventListener('change', (e) => {
+  project.complete = (e.target as HTMLInputElement).checked
+  update()
+})
+$('export').addEventListener('click', () => downloadProject(project))
+$('import').addEventListener('change', async (e) => {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  try {
+    project = await readProjectFile(file)
+    $('project-status').textContent = 'Imported ' + file.name + '.'
+    syncForm()
+  } catch (err) {
+    $('project-status').textContent = 'Could not import: ' + (err instanceof Error ? err.message : String(err))
+  }
+  input.value = ''
+})
+$('start-over').addEventListener('click', () => {
+  if (!confirm('Start a new project from the default preset? Export first if you want to keep this one.')) return
+  project = newProject()
+  syncForm()
+})
+
+// ---- Views ------------------------------------------------------------------
+$('pattern-zoom-in').addEventListener('click', () => patternView.zoomBy(0.8))
+$('pattern-zoom-out').addEventListener('click', () => patternView.zoomBy(1.25))
+$('pattern-fit').addEventListener('click', () => patternView.fit())
+$('rotate-left').addEventListener('click', () => viewer.rotateBy(-Math.PI / 8))
+$('rotate-right').addEventListener('click', () => viewer.rotateBy(Math.PI / 8))
+$('zoom-in').addEventListener('click', () => viewer.zoomBy(0.8))
+$('zoom-out').addEventListener('click', () => viewer.zoomBy(1.25))
+$('reset-view').addEventListener('click', () => viewer.resetView())
+for (const r of document.querySelectorAll<HTMLInputElement>('input[name="mode"]'))
+  r.addEventListener('change', () => {
+    const mode = r.value as ViewerMode
+    $('model-bar').hidden = mode !== 'model'
+    viewer.setMode(mode)
+  })
+$('model-file').addEventListener('change', async (e) => {
+  const file = (e.target as HTMLInputElement).files?.[0]
+  if (!file) return
+  try {
+    $('preview-status').textContent = await viewer.loadModel(file)
+  } catch (err) {
+    $('preview-status').textContent = 'Could not open ' + file.name + ': ' + (err instanceof Error ? err.message : String(err))
+  }
+})
+
+syncForm()

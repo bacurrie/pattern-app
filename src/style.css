@@ -1,0 +1,133 @@
+/* ==== Knobs ================================================================
+   Change these to restyle the app. Everything below reads from them. */
+:root {
+  --font: "Courier New", Courier, ui-monospace, monospace;
+  --font-size: 15px;
+  --line-height: 1.4;
+
+  --bg: #1e242b;            /* page (slate) */
+  --panel: #262d35;         /* panels */
+  --ink: #ffffff;           /* text */
+  --muted: #c5ccd4;         /* secondary text (AA on --panel) */
+  --rule: #4b5562;          /* borders */
+  --accent: #9fd3ff;        /* focus ring, checked states */
+  --border: 1px solid var(--rule);
+
+  --space: 12px;            /* the one grid gap */
+  --page-margin: clamp(8px, 2vw, 24px);
+  --panel-width: 22rem;     /* controls column on desktop */
+  --view-min-height: 420px; /* pattern/3D height on phones */
+  --breakpoint-note: "stack below 900px"; /* the media query below uses 900px */
+
+  /* Flat pattern */
+  --pattern-bg: #1e242b;
+  --pattern-line: #ffffff;
+  --pattern-sa: #9fb3c8;
+  --pattern-note: #ffd479;
+  --pattern-mark: #9fd3ff;
+  --pattern-stroke: 0.8;    /* mm; FreeSewing draws in mm */
+
+  /* 3D (read once at start-up) */
+  --viewer-bg: #2b323a;
+  --viewer-grid: #47515c;
+  --mannequin-color: #c8cdd3;
+  --garment-color: #6fb3e0;
+  --garment-line: #ffffff;
+  --garment-opacity: 0.55;
+}
+
+/* ==== Base =============================================================== */
+*, *::before, *::after { box-sizing: border-box; }
+html { font: var(--font-size)/var(--line-height) var(--font); color: var(--ink); background: var(--bg); }
+body { margin: 0; min-height: 100vh; display: grid; grid-template-rows: auto 1fr; }
+h1, h2, h3 { font-size: 1rem; margin: 0; font-weight: bold; }
+h1 { text-transform: lowercase; }
+h3 { color: var(--muted); font-weight: normal; margin-top: var(--space); }
+p { margin: 0; }
+button, input, select, .button { font: inherit; color: var(--ink); background: var(--bg); border: var(--border); border-radius: 0; }
+button, .button { padding: 4px 10px; cursor: pointer; display: inline-block; }
+button:hover, .button:hover { border-color: var(--ink); }
+input, select { padding: 4px 6px; min-width: 0; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+[hidden] { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.sr-only:focus-visible + * , input.sr-only:focus-visible ~ .button { outline: 2px solid var(--accent); }
+.skip { position: absolute; left: -999px; }
+.skip:focus { left: var(--page-margin); top: var(--page-margin); background: var(--panel); padding: 4px 8px; z-index: 10; color: var(--ink); }
+
+/* ==== Layout: controls | pattern | 3D ===================================== */
+.topbar { display: flex; gap: var(--space); align-items: baseline; padding: var(--page-margin) var(--page-margin) 0; }
+.tagline { color: var(--muted); }
+.layout {
+  display: grid; gap: var(--space); padding: var(--space) var(--page-margin) var(--page-margin);
+  grid-template-columns: var(--panel-width) minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas: "controls pattern preview";
+  height: calc(100vh - 3rem); min-height: 0;
+}
+#pattern-panel { grid-area: pattern; }
+#preview-panel { grid-area: preview; }
+.controls { grid-area: controls; overflow-y: auto; }
+.panel { background: var(--panel); border: var(--border); padding: var(--space); min-height: 0; }
+.view { display: flex; flex-direction: column; gap: var(--space); }
+.view-bar { display: flex; flex-wrap: wrap; gap: var(--space); align-items: center; justify-content: space-between; }
+.buttons { display: flex; gap: 4px; }
+.buttons.wrap { flex-wrap: wrap; margin-top: var(--space); }
+.stage { flex: 1 1 auto; position: relative; min-height: 0; border: var(--border); overflow: hidden; }
+.status { color: var(--muted); min-height: 1.4em; }
+.note { color: var(--muted); font-size: 0.85em; }
+
+@media (max-width: 900px) {
+  .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "pattern" "preview" "controls"; height: auto; }
+  .stage { flex: none; height: max(var(--view-min-height), 60vh); }
+  .controls { overflow: visible; }
+  .tagline { display: none; }
+}
+
+/* ==== Controls ============================================================ */
+.controls section + section { margin-top: calc(var(--space) * 2); border-top: var(--border); padding-top: var(--space); }
+.field { display: grid; grid-template-columns: 1fr 7rem 2rem; gap: 6px; align-items: center; margin-top: 6px; }
+.field > select, .field > input[type="text"] { grid-column: 2 / 4; }
+.unit { color: var(--muted); }
+.field-check { grid-template-columns: auto 1fr; }
+.field-range { grid-template-columns: 1fr 5rem; }
+.field-range label { grid-column: 1 / 3; }
+.field-range input { width: 100%; accent-color: var(--accent); }
+.field-range output { text-align: right; color: var(--muted); }
+fieldset { border: 0; padding: 0; margin: var(--space) 0 0; }
+legend { padding: 0; color: var(--muted); }
+.segmented { display: flex; gap: var(--space); align-items: center; margin: 0; }
+.segmented legend { float: left; margin-right: var(--space); }
+.segmented input { accent-color: var(--accent); }
+details { margin-top: var(--space); }
+summary { cursor: pointer; }
+.model-bar { display: grid; gap: 4px; }
+
+/* ==== Flat pattern (FreeSewing SVG classes) =============================== */
+.pattern-stage { background: var(--pattern-bg); cursor: grab; touch-action: none; }
+.pattern-stage:active { cursor: grabbing; }
+.pattern-stage svg { width: 100%; height: 100%; display: block; color: var(--pattern-line); }
+.pattern-stage path, .pattern-stage circle { fill: none; stroke: var(--pattern-line); stroke-width: var(--pattern-stroke); vector-effect: non-scaling-stroke; }
+.pattern-stage .fabric { stroke-width: calc(var(--pattern-stroke) * 2); }
+.pattern-stage .sa { stroke: var(--pattern-sa); stroke-dasharray: 4 3; }
+.pattern-stage .note, .pattern-stage .help { stroke: var(--pattern-note); }
+.pattern-stage .help { stroke-dasharray: 2 2; }
+.pattern-stage .mark, .pattern-stage .contrast { stroke: var(--pattern-mark); }
+.pattern-stage .hidden { display: none; }
+.pattern-stage .no-stroke { stroke: none; }
+.pattern-stage .fill-mark { fill: var(--pattern-mark); }
+.pattern-stage .fill-note { fill: var(--pattern-note); }
+.pattern-stage .logo { fill: currentColor; stroke: none; }
+.pattern-stage text { fill: var(--pattern-line); stroke: none; font-family: var(--font); font-size: 6px; }
+.pattern-stage text.fill-note { fill: var(--pattern-note); }
+.pattern-stage .text-sm { font-size: 5px; }
+.pattern-stage .text-md { font-size: 7px; }
+.pattern-stage .text-lg { font-size: 9px; }
+.pattern-stage .text-4xl { font-size: 18px; }
+.pattern-stage .center { text-anchor: middle; }
+.pattern-stage .right { text-anchor: end; }
+
+/* ==== 3D ================================================================== */
+.viewer-stage { background: var(--viewer-bg); }
+.viewer-stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }

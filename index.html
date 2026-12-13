@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>pattern-app</title>
+  <link rel="icon" href="data:," />
+  <meta name="description" content="Open-source sewing pattern editor with a 3D proportion preview." />
+</head>
+<body>
+  <a class="skip" href="#controls">Skip to controls</a>
+  <header class="topbar">
+    <h1>pattern-app</h1>
+    <p class="tagline">Free, open-source pattern blocks with a 3D proportion preview.</p>
+  </header>
+
+  <main class="layout">
+    <!-- Flat pattern -->
+    <section class="panel view" id="pattern-panel" aria-labelledby="pattern-title">
+      <div class="view-bar">
+        <h2 id="pattern-title">Pattern</h2>
+        <div class="buttons" role="group" aria-label="Pattern view">
+          <button type="button" id="pattern-zoom-in" aria-label="Zoom in">+</button>
+          <button type="button" id="pattern-zoom-out" aria-label="Zoom out">−</button>
+          <button type="button" id="pattern-fit">Fit</button>
+        </div>
+      </div>
+      <div class="stage pattern-stage" id="pattern-stage" tabindex="0"
+           aria-label="Flat pattern. Arrow keys pan, plus and minus zoom, 0 fits."></div>
+      <p class="status" id="pattern-status" aria-live="polite"></p>
+    </section>
+
+    <!-- 3D preview -->
+    <section class="panel view" id="preview-panel" aria-labelledby="preview-title">
+      <div class="view-bar">
+        <h2 id="preview-title">3D</h2>
+        <fieldset class="segmented">
+          <legend class="sr-only">3D mode</legend>
+          <label><input type="radio" name="mode" value="garment" checked /> Garment</label>
+          <label><input type="radio" name="mode" value="model" /> 3D model</label>
+        </fieldset>
+        <div class="buttons" role="group" aria-label="3D view">
+          <button type="button" id="rotate-left" aria-label="Rotate left">⟲</button>
+          <button type="button" id="rotate-right" aria-label="Rotate right">⟳</button>
+          <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+          <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
+          <button type="button" id="reset-view">Reset view</button>
+        </div>
+      </div>
+      <div class="model-bar" id="model-bar" hidden>
+        <label for="model-file">Open a 3D file (.glb, .gltf, .obj, .stl)</label>
+        <input type="file" id="model-file" accept=".glb,.gltf,.obj,.stl" />
+      </div>
+      <div class="stage viewer-stage" id="viewer-stage"></div>
+      <p class="status" id="preview-status" aria-live="polite"></p>
+      <p class="note">Proportion preview, not a cloth simulation: the shell is approximated from the pattern's key dimensions.</p>
+    </section>
+
+    <!-- Controls -->
+    <form class="panel controls" id="controls" aria-label="Project controls" novalidate>
+      <section aria-labelledby="project-title">
+        <h2 id="project-title">Project</h2>
+        <div class="field"><label for="project-name">Name</label><input id="project-name" type="text" autocomplete="off" /></div>
+        <div class="field"><label for="design">Design</label><select id="design"></select></div>
+        <div class="buttons wrap">
+          <button type="button" id="export">Export .json</button>
+          <label class="button" for="import">Import .json</label>
+          <input class="sr-only" type="file" id="import" accept=".json,application/json" />
+          <button type="button" id="start-over">Start over</button>
+        </div>
+        <p class="status" id="project-status" aria-live="polite">Changes are saved in this browser.</p>
+      </section>
+
+      <section aria-labelledby="measurements-title">
+        <h2 id="measurements-title">Measurements</h2>
+        <div class="field"><label for="preset">Preset</label><select id="preset"></select></div>
+        <fieldset class="segmented">
+          <legend>Units</legend>
+          <label><input type="radio" name="units" value="mm" /> mm</label>
+          <label><input type="radio" name="units" value="cm" /> cm</label>
+          <label><input type="radio" name="units" value="in" /> in</label>
+        </fieldset>
+        <div id="measurements"></div>
+      </section>
+
+      <section aria-labelledby="options-title">
+        <h2 id="options-title">Options</h2>
+        <div id="options"></div>
+        <details>
+          <summary>Pattern display</summary>
+          <div class="field"><label for="sa">Seam allowance</label><input id="sa" type="number" min="0" step="1" /><span class="unit">mm</span></div>
+          <div class="field field-check"><input id="complete" type="checkbox" /><label for="complete">Show annotations (titles, grainlines, notches)</label></div>
+        </details>
+      </section>
+    </form>
+  </main>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
