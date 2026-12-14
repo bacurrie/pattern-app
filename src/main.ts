@@ -5,6 +5,7 @@ import { downloadProject, loadLocal, newProject, readProjectFile, saveLocal } fr
 import { draftProject } from './draft'
 import type { DraftResult } from './draft'
 import { Editor } from './editor'
+import { SeamTool } from './seam-tool'
 import type { Tool } from './editor'
 import { applyEdits } from './pieces'
 import type { Piece } from './pieces'
@@ -26,6 +27,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 let project: Project = loadLocal() ?? newProject()
 let pose: Pose = 'relaxed'
 let lastWarp: ReturnType<typeof warpPieces> | null = null
+let lastPieces = new Map<string, Piece>()
 
 const patternView = new PatternView($('pattern-stage'))
 const editor = new Editor(patternView, {
@@ -33,6 +35,13 @@ const editor = new Editor(patternView, {
   changed: () => update(),
   status: (t) => { $('editor-status').textContent = t },
 })
+
+const seamTool = new SeamTool(editor, patternView, {
+  project: () => project,
+  design: () => findDesign(project.design),
+  changed: () => update(),
+  status: (t) => { $('editor-status').textContent = t },
+}, $('seam-list'))
 
 // Drafting is the slow part; edits and layout changes reuse the last draft.
 let draftKey = ''
@@ -73,6 +82,8 @@ function redraw(): void {
   }
   // Manual edits sit on top of the parametric draft.
   const pieces = new Map<string, Piece>(result.pieces.map((p) => [p.meta.id, applyEdits(p, project.edits[p.meta.id])]))
+  seamTool.setPieces(pieces)
+  lastPieces = pieces
   editor.render(pieces)
 
   const body = buildBody(project.measurements, pose)
@@ -191,6 +202,14 @@ document.addEventListener('keydown', (e) => {
   if (radio) { radio.checked = true; editor.setTool(tool) }
 })
 $('reset-piece').addEventListener('click', () => editor.resetPiece())
+$('show-seams').addEventListener('change', (e) => {
+  seamTool.show = (e.target as HTMLInputElement).checked
+  editor.redecorate()
+})
+$('reset-seams').addEventListener('click', () => seamTool.resetToDefaults())
+$('pattern-stage').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && seamTool.pending) seamTool.cancel()
+})
 $('undo').addEventListener('click', () => editor.undo())
 $('redo').addEventListener('click', () => editor.redo())
 $('rotate-left').addEventListener('click', () => viewer.rotateBy(-Math.PI / 8))
@@ -222,6 +241,9 @@ $('model-file').addEventListener('change', async (e) => {
 syncForm()
 
 // Handle for automated screenshots and debugging in the browser console.
-declare global { interface Window { patternApp?: { viewer: Viewer; project: () => Project; warp: () => unknown } } }
-window.patternApp = { viewer, project: () => project, warp: () => lastWarp }
+declare global { interface Window { patternApp?: { viewer: Viewer; project: () => Project; warp: () => unknown; anchorPos: (piece: string, name: string) => { x: number; y: number } | undefined } } }
+window.patternApp = {
+  viewer, project: () => project, warp: () => lastWarp,
+  anchorPos: (piece, name) => lastPieces.get(piece)?.anchors.find((a) => a.name === name)?.p,
+}
 void editor

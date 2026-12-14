@@ -28,6 +28,9 @@
   --pattern-stroke: 0.8;    /* line weight (screen px, non-scaling) */
   --edit-color: #9fd3ff;    /* selected piece, anchors, handles */
   --edit-handle: #ffd479;
+  --seam-warn-mm: 3;        /* seam length mismatch (mm) that turns the label red */
+  --seam-warn-color: #ff6b6b;
+  --seam-width: 4px;
 
   /* 3D (read once at start-up) */
   --viewer-bg: #2b323a;
@@ -140,6 +143,22 @@ summary { cursor: pointer; }
 .pattern-stage .handle { fill: var(--bg); stroke: var(--edit-handle); stroke-width: 1.5; cursor: pointer; }
 .pattern-stage .anchor { fill: var(--bg); stroke: var(--edit-color); stroke-width: 1.5; vector-effect: non-scaling-stroke; cursor: pointer; }
 .pattern-stage .anchor.selected { fill: var(--edit-color); }
+
+/* ==== Seams =========================================================== */
+.seam-layer { pointer-events: none; }
+.pattern-stage .seam-edge { fill: none; stroke: currentColor; stroke-width: var(--seam-width); vector-effect: non-scaling-stroke; opacity: 0.9; }
+.pattern-stage .seam-link { stroke: currentColor; stroke-width: 1.5; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
+.pattern-stage .seam-link.mid { stroke-dasharray: 2 4; }
+.pattern-stage .seam-start { fill: currentColor; stroke: none; }
+.pattern-stage .seam-label { fill: currentColor; text-anchor: middle; paint-order: stroke; stroke: var(--pattern-bg); stroke-width: 3px; font-family: var(--font); }
+.pattern-stage .seam-label.warn { fill: var(--seam-warn-color); }
+.pattern-stage .seam-pending { fill: none; stroke: var(--edit-color); stroke-width: 6px; vector-effect: non-scaling-stroke; stroke-linecap: round; opacity: 0.8; }
+.seam-list { list-style: none; padding: 0; margin: var(--space) 0 0; display: grid; gap: 6px; }
+.seam-list li { display: grid; grid-template-columns: 0.8rem 1fr auto auto; gap: 6px; align-items: center; font-size: 0.85em; }
+.seam-list button { padding: 0 6px; }
+.swatch { width: 0.8rem; height: 0.8rem; display: inline-block; }
+.hint { color: var(--muted); font-size: 0.85em; margin-top: 4px; }
+.check { display: inline-flex; gap: 6px; align-items: center; }
 
 /* ==== 3D ================================================================== */
 .viewer-stage { background: var(--viewer-bg); }

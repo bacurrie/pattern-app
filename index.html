@@ -37,6 +37,7 @@
           <button type="button" id="redo" title="Redo (Shift+Ctrl/Cmd+Z)">Redo</button>
           <button type="button" id="reset-piece">Reset piece</button>
         </div>
+        <label class="check"><input type="checkbox" id="show-seams" checked /> Show seams</label>
       </div>
       <div class="stage pattern-stage" id="pattern-stage" tabindex="0"
            aria-label="Flat pattern. Arrow keys pan or nudge the selection, plus and minus zoom, 0 fits, [ and ] step through pieces or anchors, Escape deselects."></div>
@@ -101,6 +102,13 @@
           <label><input type="radio" name="units" value="in" /> in</label>
         </fieldset>
         <div id="measurements"></div>
+      </section>
+
+      <section aria-labelledby="seams-title">
+        <h2 id="seams-title">Seams</h2>
+        <p class="hint">Which edges sew together. Use the Seams tool (S): click an edge, Shift-click to extend it, then click the edge it sews to.</p>
+        <ul class="seam-list" id="seam-list"></ul>
+        <div class="buttons wrap"><button type="button" id="reset-seams">Reset seams to the design's defaults</button></div>
       </section>
 
       <section aria-labelledby="options-title">
