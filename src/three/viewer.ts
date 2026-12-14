@@ -1,19 +1,20 @@
-// The 3D window: one three.js scene that shows either the mannequin + garment shell
+// The 3D window: one three.js scene that shows either the mannequin + warped pattern panels
 // or a model file loaded from disk. Renders on demand (only when something changes).
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import type { BodyFrame, GarmentShell, Limb, Ring } from './body'
+import type { BodyFrame, Limb, Ring } from './body'
+import type { WarpResult } from './warp'
+import { drawPanel } from './panel-texture'
 import { loadModelFile } from './model-loader'
 
 export type ViewerMode = 'garment' | 'model'
-const MM = 0.001 // scene units are metres
+const MM = 0.001 // scene units are metres; the figure group is scaled from mm
 
-function cssColor(name: string, fallback: string): THREE.Color {
-  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
-  return new THREE.Color(v || fallback)
+function css(name: string, fallback: string): string {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
 }
 function cssNumber(name: string, fallback: number): number {
-  const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name))
+  const v = parseFloat(css(name, ''))
   return Number.isFinite(v) ? v : fallback
 }
 
@@ -23,11 +24,14 @@ export class Viewer {
   private camera = new THREE.PerspectiveCamera(35, 1, 0.01, 100)
   private controls: OrbitControls
   private figure = new THREE.Group()
+  private garment = new THREE.Group()
+  readonly overlay = new THREE.Group() // extra layers (body grid) in mm
   private modelGroup = new THREE.Group()
   private mode: ViewerMode = 'garment'
   private bodyMat: THREE.MeshStandardMaterial
-  private garmentMat: THREE.MeshStandardMaterial
-  private lineMat: THREE.LineBasicMaterial
+  private tubeMat: THREE.MeshBasicMaterial
+  private style = { fill: '#6fb3e0', line: '#ffffff', accent: '#ff9f5a' }
+  private opacity: number
   private frameBox = new THREE.Box3()
   private frame = 0
 
@@ -39,20 +43,24 @@ export class Viewer {
     this.renderer.domElement.tabIndex = 0
     host.appendChild(this.renderer.domElement)
 
-    this.scene.background = cssColor('--viewer-bg', '#2b323a')
-    this.bodyMat = new THREE.MeshStandardMaterial({ color: cssColor('--mannequin-color', '#c8cdd3'), roughness: 0.85 })
-    this.garmentMat = new THREE.MeshStandardMaterial({
-      color: cssColor('--garment-color', '#6fb3e0'), roughness: 0.7, transparent: true,
-      opacity: cssNumber('--garment-opacity', 0.6), side: THREE.DoubleSide, depthWrite: false,
-    })
-    this.lineMat = new THREE.LineBasicMaterial({ color: cssColor('--garment-line', '#ffffff') })
+    this.scene.background = new THREE.Color(css('--viewer-bg', '#2b323a'))
+    this.style = { fill: css('--garment-color', '#6fb3e0'), line: css('--garment-line', '#ffffff'), accent: css('--garment-accent', '#ff9f5a') }
+    this.opacity = cssNumber('--garment-opacity', 0.8)
+    this.bodyMat = new THREE.MeshStandardMaterial({ color: css('--mannequin-color', '#c8cdd3'), roughness: 0.85 })
+    this.tubeMat = new THREE.MeshBasicMaterial({ color: this.style.accent })
+    this.bodyMat.userData.shared = true
+    this.tubeMat.userData.shared = true
 
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x404850, 2.2))
     const key = new THREE.DirectionalLight(0xffffff, 1.6)
     key.position.set(1.5, 3, 2.5)
-    this.scene.add(key)
-    const grid = new THREE.GridHelper(4, 40, cssColor('--viewer-grid', '#47515c'), cssColor('--viewer-grid', '#47515c'))
-    this.scene.add(grid, this.figure, this.modelGroup)
+    const back = new THREE.DirectionalLight(0xffffff, 0.8)
+    back.position.set(-1.5, 2, -2.5)
+    this.scene.add(key, back)
+    const gridColor = css('--viewer-grid', '#47515c')
+    this.scene.add(new THREE.GridHelper(4, 40, gridColor, gridColor), this.figure, this.modelGroup)
+    this.figure.scale.setScalar(MM)
+    this.figure.add(this.garment, this.overlay)
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement)
     this.controls.listenToKeyEvents(this.renderer.domElement)
@@ -69,19 +77,49 @@ export class Viewer {
     this.resetView()
   }
 
-  // Rebuild mannequin + shell. Keeps the camera where the user left it.
-  setFigure(body: BodyFrame, garment: GarmentShell | null): void {
-    disposeChildren(this.figure)
-    this.figure.add(new THREE.Mesh(loft(body.torso, true), this.bodyMat))
+  // Rebuild mannequin + panels. Keeps the camera where the user left it.
+  setFigure(body: BodyFrame, warp: WarpResult | null): void {
+    for (const child of [...this.figure.children]) if (child !== this.garment && child !== this.overlay) { dispose(child); this.figure.remove(child) }
+    this.figure.add(new THREE.Mesh(loft(body.torso), this.bodyMat))
     for (const limb of [...body.arms, ...body.legs]) this.figure.add(limbMesh(limb, this.bodyMat))
-    const head = new THREE.Mesh(new THREE.SphereGeometry(body.head.r * MM, 32, 20), this.bodyMat)
+    const head = new THREE.Mesh(new THREE.SphereGeometry(body.head.r, 32, 20), this.bodyMat)
     head.scale.set(0.85, 1.12, 0.95)
-    head.position.y = body.head.y * MM
+    head.position.y = body.head.y
     this.figure.add(head)
-    if (garment) {
-      this.figure.add(new THREE.Mesh(loft(garment.body, false), this.garmentMat))
-      for (const s of garment.sleeves) this.figure.add(limbMesh(s, this.garmentMat, true))
-      for (const r of garment.body) this.figure.add(ringLine(r, this.lineMat))
+
+    dispose(this.garment)
+    this.garment.clear()
+    if (warp) {
+      const textures = new Map<string, THREE.CanvasTexture>()
+      for (const p of warp.panels) {
+        let tex = textures.get(p.id)
+        if (!tex) {
+          tex = new THREE.CanvasTexture(drawPanel(p, this.style))
+          tex.colorSpace = THREE.SRGBColorSpace
+          tex.anisotropy = 4
+          textures.set(p.id, tex)
+        }
+        const geo = new THREE.BufferGeometry()
+        geo.setAttribute('position', new THREE.BufferAttribute(p.positions, 3))
+        geo.setAttribute('uv', new THREE.BufferAttribute(p.uvs, 2))
+        geo.setIndex(new THREE.BufferAttribute(p.indices, 1))
+        geo.computeVertexNormals()
+        const mat = new THREE.MeshStandardMaterial({
+          map: tex, transparent: true, opacity: this.opacity, alphaTest: 0.35,
+          side: THREE.DoubleSide, depthWrite: false, roughness: 0.8,
+        })
+        const mesh = new THREE.Mesh(geo, mat)
+        mesh.name = p.id + (p.side < 0 ? ':left' : '')
+        mesh.renderOrder = 2
+        this.garment.add(mesh)
+      }
+      for (const t of warp.tubes) {
+        if (t.pts.length < 2) continue
+        const curve = new THREE.CatmullRomCurve3(t.pts.map((p) => new THREE.Vector3(...p)))
+        const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(t.pts.length * 2, 16), 3, 6), this.tubeMat)
+        tube.renderOrder = 3
+        this.garment.add(tube)
+      }
     }
     const first = this.frameBox.isEmpty()
     this.frameBox.set(new THREE.Vector3(-0.5, 0, -0.3), new THREE.Vector3(0.5, body.height * MM, 0.3))
@@ -89,9 +127,11 @@ export class Viewer {
     this.render()
   }
 
+  requestRender(): void { this.render() }
+
   async loadModel(file: File): Promise<string> {
     const obj = await loadModelFile(file, this.bodyMat)
-    disposeChildren(this.modelGroup)
+    for (const c of [...this.modelGroup.children]) { dispose(c); this.modelGroup.remove(c) }
     // Normalise: centre on the floor and scale so the largest side is about 1.6 m.
     const box = new THREE.Box3().setFromObject(obj)
     const size = box.getSize(new THREE.Vector3())
@@ -102,6 +142,22 @@ export class Viewer {
     this.modelGroup.add(obj)
     this.setMode('model')
     return file.name + ': ' + [size.x, size.y, size.z].map((n) => +n.toPrecision(4)).join(' × ') + ' (file units), shown scaled to fit'
+  }
+
+  // Preset camera angles in degrees around the vertical axis (0 = front).
+  view(angleDeg: number, zoom = 1, target?: [number, number, number]): void {
+    this.resetView()
+    if (target) {
+      const t = new THREE.Vector3(...target).multiplyScalar(MM)
+      const off = this.camera.position.clone().sub(this.controls.target)
+      this.controls.target.copy(t)
+      this.camera.position.copy(t).add(off)
+    }
+    const off = this.camera.position.clone().sub(this.controls.target)
+    off.applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(angleDeg) - Math.atan2(off.x, off.z))
+    off.multiplyScalar(zoom)
+    this.camera.position.copy(this.controls.target).add(off)
+    this.controls.update()
   }
 
   resetView(): void {
@@ -150,32 +206,27 @@ export class Viewer {
   }
 }
 
-// ---- Geometry builders -----------------------------------------------------
+// ---- Geometry builders (mm) ------------------------------------------------
 
 const SEGMENTS = 48
 
-// Smooth surface through horizontal ellipse rings (Catmull-Rom through the key rings).
-function loft(rings: Ring[], capBottom: boolean): THREE.BufferGeometry {
-  const curve = new THREE.CatmullRomCurve3(rings.map((r) => new THREE.Vector3(r.rx, r.y, r.rz)), false, 'centripetal')
-  const samples = curve.getPoints(Math.max(rings.length * 10, 40))
+// Surface through horizontal ellipse rings (the rings are already smoothed in body.ts).
+function loft(rings: Ring[]): THREE.BufferGeometry {
   const pos: number[] = []
   const idx: number[] = []
-  samples.forEach((s) => {
+  for (const r of rings)
     for (let j = 0; j < SEGMENTS; j++) {
       const a = (j / SEGMENTS) * Math.PI * 2
-      pos.push(Math.sin(a) * s.x * MM, s.y * MM, Math.cos(a) * s.z * MM)
+      pos.push(Math.sin(a) * r.rx, r.y, Math.cos(a) * r.rz)
     }
-  })
-  for (let i = 0; i < samples.length - 1; i++)
+  for (let i = 0; i < rings.length - 1; i++)
     for (let j = 0; j < SEGMENTS; j++) {
       const a = i * SEGMENTS + j, b = i * SEGMENTS + ((j + 1) % SEGMENTS)
       idx.push(a, a + SEGMENTS, b, b, a + SEGMENTS, b + SEGMENTS)
     }
-  if (capBottom) {
-    const c = pos.length / 3
-    pos.push(0, samples[0].y * MM, 0)
-    for (let j = 0; j < SEGMENTS; j++) idx.push(c, j, (j + 1) % SEGMENTS)
-  }
+  const c = pos.length / 3
+  pos.push(0, rings[0].y, 0)
+  for (let j = 0; j < SEGMENTS; j++) idx.push(c, j, (j + 1) % SEGMENTS)
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
   g.setIndex(idx)
@@ -183,31 +234,27 @@ function loft(rings: Ring[], capBottom: boolean): THREE.BufferGeometry {
   return g
 }
 
-// Arm, leg or sleeve: a lathe (radius profile) turned to point along the limb direction.
-function limbMesh(limb: Limb, mat: THREE.Material, open = false): THREE.Mesh {
-  const pts = limb.profile.map(([r, d]) => new THREE.Vector2(r * MM, -d * MM))
-  const smooth = new THREE.SplineCurve(pts).getPoints(open ? 24 : 40)
-  const geo = new THREE.LatheGeometry(smooth, 32)
-  const mesh = new THREE.Mesh(geo, mat)
-  mesh.position.set(limb.root[0] * MM, limb.root[1] * MM, limb.root[2] * MM)
+// Arm or leg: a lathe (radius profile) turned to point along the limb direction.
+function limbMesh(limb: Limb, mat: THREE.Material): THREE.Mesh {
+  const pts = limb.profile.map(([r, d]) => new THREE.Vector2(r, -d))
+  const smooth = new THREE.SplineCurve(pts).getPoints(40)
+  const mesh = new THREE.Mesh(new THREE.LatheGeometry(smooth, 32), mat)
+  mesh.position.set(...limb.root)
   mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), new THREE.Vector3(...limb.dir).normalize())
   return mesh
 }
 
-function ringLine(r: Ring, mat: THREE.LineBasicMaterial): THREE.LineLoop {
-  const pts: THREE.Vector3[] = []
-  for (let j = 0; j < SEGMENTS; j++) {
-    const a = (j / SEGMENTS) * Math.PI * 2
-    pts.push(new THREE.Vector3(Math.sin(a) * r.rx * MM, r.y * MM, Math.cos(a) * r.rz * MM))
-  }
-  return new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), mat)
-}
-
-function disposeChildren(group: THREE.Group): void {
-  for (const child of [...group.children]) {
-    child.traverse((o) => {
-      if (o instanceof THREE.Mesh || o instanceof THREE.Line) o.geometry.dispose()
-    })
-    group.remove(child)
-  }
+export function dispose(obj: THREE.Object3D): void {
+  obj.traverse((o) => {
+    if (o instanceof THREE.Mesh || o instanceof THREE.Line || o instanceof THREE.Sprite) {
+      o.geometry?.dispose()
+      const mats = Array.isArray(o.material) ? o.material : [o.material]
+      for (const m of mats) {
+        if (!m) continue
+        const map = (m as THREE.MeshStandardMaterial).map
+        if (map) map.dispose()
+        if (m !== undefined && (m as THREE.Material).userData?.shared !== true) (m as THREE.Material).dispose()
+      }
+    }
+  })
 }

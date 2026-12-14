@@ -4,6 +4,8 @@ import type { FsOptionConfig, FsOptionValue } from '@freesewing/brian'
 import type { Project } from './project'
 import type { GarmentMetrics } from './designs'
 import { findDesign } from './designs'
+import type { Piece } from './pieces'
+import { readPiece } from './pieces'
 import { i18n as annotationsI18n } from '@freesewing/plugin-annotations'
 
 export interface DraftResult {
@@ -12,13 +14,14 @@ export interface DraftResult {
   errors: string[]
   warnings: string[]
   missing: string[] // required measurements not filled in
+  pieces: Piece[] // unedited outlines read from the draft
 }
 
 export function draftProject(project: Project): DraftResult {
   const design = findDesign(project.design)
-  if (!design) return { svg: '', metrics: null, errors: ['Unknown design ' + project.design], warnings: [], missing: [] }
+  if (!design) return { svg: '', metrics: null, errors: ['Unknown design ' + project.design], warnings: [], missing: [], pieces: [] }
   const missing = design.Design.patternConfig.measurements.filter((m) => !(project.measurements[m] > 0))
-  if (missing.length) return { svg: '', metrics: null, errors: [], warnings: [], missing }
+  if (missing.length) return { svg: '', metrics: null, errors: [], warnings: [], missing, pieces: [] }
   try {
     // FreeSewing writes translation keys ("brian:chestLine") into the SVG; turn them into English.
     const strings: Record<string, string> = { ...annotationsI18n.en }
@@ -36,9 +39,13 @@ export function draftProject(project: Project): DraftResult {
     const svg = pattern.render()
     const logs = pattern.getLogs().pattern
     const parts = pattern.parts[0] ?? {}
-    return { svg, metrics: design.metrics(parts), errors: logs.error.map(String), warnings: logs.warn.map(String), missing }
+    const pieces = design.pieces.flatMap((meta) => {
+      const piece = parts[meta.id] ? readPiece(parts[meta.id], meta) : null
+      return piece ? [piece] : []
+    })
+    return { svg, metrics: design.metrics(parts), errors: logs.error.map(String), warnings: logs.warn.map(String), missing, pieces }
   } catch (err) {
-    return { svg: '', metrics: null, errors: [String(err)], warnings: [], missing }
+    return { svg: '', metrics: null, errors: [String(err)], warnings: [], missing, pieces: [] }
   }
 }
 

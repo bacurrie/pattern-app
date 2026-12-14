@@ -39,6 +39,11 @@
           <label><input type="radio" name="mode" value="garment" checked /> Garment</label>
           <label><input type="radio" name="mode" value="model" /> 3D model</label>
         </fieldset>
+        <fieldset class="segmented" id="pose-field">
+          <legend>Pose</legend>
+          <label><input type="radio" name="pose" value="relaxed" checked /> Relaxed</label>
+          <label><input type="radio" name="pose" value="tpose" /> T-pose</label>
+        </fieldset>
         <div class="buttons" role="group" aria-label="3D view">
           <button type="button" id="rotate-left" aria-label="Rotate left">⟲</button>
           <button type="button" id="rotate-right" aria-label="Rotate right">⟳</button>
@@ -53,7 +58,7 @@
       </div>
       <div class="stage viewer-stage" id="viewer-stage"></div>
       <p class="status" id="preview-status" aria-live="polite"></p>
-      <p class="note">Proportion preview, not a cloth simulation: the shell is approximated from the pattern's key dimensions.</p>
+      <p class="note">Proportion preview, not a cloth simulation: the flat pattern pieces are warped onto the mannequin as drafted, with no drape or physics.</p>
     </section>
 
     <!-- Controls -->

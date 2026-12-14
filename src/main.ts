@@ -9,13 +9,18 @@ import { fillPresetSelect, renderMeasurements, renderOptions } from './controls'
 import { PatternView } from './pattern-view'
 import { Viewer } from './three/viewer'
 import type { ViewerMode } from './three/viewer'
-import { buildBody, buildGarment } from './three/body'
+import { buildBody } from './three/body'
+import type { Pose } from './three/body'
+import { warpPieces } from './three/warp'
+import { findDesign } from './designs'
 import { formatLength } from './units'
 import type { Unit } from './units'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 
 let project: Project = loadLocal() ?? newProject()
+let pose: Pose = 'relaxed'
+let lastWarp: ReturnType<typeof warpPieces> | null = null
 
 const patternView = new PatternView($('pattern-stage'))
 const viewer = new Viewer($('viewer-stage'))
@@ -45,17 +50,25 @@ function redraw(): void {
     status.textContent = 'Front and back are half pieces (cut on the fold). Drawn in millimetres.'
   }
 
-  const body = buildBody(project.measurements)
-  const shell = result.metrics ? buildGarment(body, result.metrics) : null
-  viewer.setFigure(body, shell)
+  const body = buildBody(project.measurements, pose)
+  const design = findDesign(project.design)
+  const pieces = new Map(result.pieces.map((p) => [p.meta.id, p]))
+  const warp = design && pieces.size ? warpPieces(body, pieces, design.anchors, design.seams, design.highlights) : null
+  viewer.setFigure(body, warp)
+  lastWarp = warp
 
   const m = result.metrics
   const u = project.units
   $('preview-status').textContent = m
     ? 'Chest ' + formatLength(m.chestCirc, u) + ' (' + ease(m.chestCirc, project.measurements.chest, u) + ' ease) · length ' + formatLength(m.length, u) +
-      ' · sleeve ' + formatLength(m.sleeveLength, u) + (shell?.tight.length ? ' · tighter than body at: ' + shell.tight.join(', ') : '')
+      ' · sleeve ' + formatLength(m.sleeveLength, u) +
+      (warp?.cap ? ' · sleeve cap ease ' + signed(warp.cap.capLength - warp.cap.armholeLength, u) + ' (cap ' + formatLength(warp.cap.capLength, u) + ', armhole ' + formatLength(warp.cap.armholeLength, u) + '; spread evenly along the 3D armhole)' : '')
     : 'Mannequin only (no pattern drafted).'
   saveLocal(project)
+}
+
+function signed(mm: number, u: Unit): string {
+  return (mm >= 0 ? '+' : '−') + formatLength(Math.abs(mm), u)
 }
 
 function ease(garment: number, body: number | undefined, u: Unit): string {
@@ -146,6 +159,11 @@ $('rotate-right').addEventListener('click', () => viewer.rotateBy(Math.PI / 8))
 $('zoom-in').addEventListener('click', () => viewer.zoomBy(0.8))
 $('zoom-out').addEventListener('click', () => viewer.zoomBy(1.25))
 $('reset-view').addEventListener('click', () => viewer.resetView())
+for (const r of document.querySelectorAll<HTMLInputElement>('input[name="pose"]'))
+  r.addEventListener('change', () => {
+    pose = r.value as Pose
+    update()
+  })
 for (const r of document.querySelectorAll<HTMLInputElement>('input[name="mode"]'))
   r.addEventListener('change', () => {
     const mode = r.value as ViewerMode
@@ -163,3 +181,7 @@ $('model-file').addEventListener('change', async (e) => {
 })
 
 syncForm()
+
+// Handle for automated screenshots and debugging in the browser console.
+declare global { interface Window { patternApp?: { viewer: Viewer; project: () => Project; warp: () => unknown } } }
+window.patternApp = { viewer, project: () => project, warp: () => lastWarp }

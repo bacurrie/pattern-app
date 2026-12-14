@@ -33,7 +33,8 @@
   --mannequin-color: #c8cdd3;
   --garment-color: #6fb3e0;
   --garment-line: #ffffff;
-  --garment-opacity: 0.55;
+  --garment-accent: #ff9f5a;  /* armhole + neckline lines in 3D */
+  --garment-opacity: 0.82;
 }
 
 /* ==== Base =============================================================== */
