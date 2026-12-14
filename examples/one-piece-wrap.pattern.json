@@ -1,0 +1,91 @@
+{
+  "format": "pattern-app/project",
+  "version": 2,
+  "name": "One-piece wrap test (front pinned CF to CB)",
+  "design": "brian",
+  "preset": "cisMaleAdult40",
+  "units": "cm",
+  "measurements": {
+    "ankle": 247,
+    "biceps": 368,
+    "bustFront": 575,
+    "bustPointToUnderbust": 62,
+    "bustSpan": 195,
+    "chest": 1053,
+    "crossSeam": 897,
+    "crossSeamFront": 423,
+    "crotchDepth": 352,
+    "heel": 365,
+    "head": 601,
+    "highBust": 1084,
+    "highBustFront": 585,
+    "hips": 884,
+    "hpsToBust": 290,
+    "hpsToWaistBack": 486,
+    "hpsToWaistFront": 476,
+    "inseam": 790,
+    "knee": 424,
+    "neck": 400,
+    "seat": 1052,
+    "seatBack": 578,
+    "shoulderSlope": 13,
+    "shoulderToElbow": 369,
+    "shoulderToShoulder": 465,
+    "shoulderToWrist": 640,
+    "underbust": 1032,
+    "upperLeg": 640,
+    "waist": 846,
+    "waistBack": 428,
+    "waistToArmpit": 217,
+    "waistToFloor": 1184,
+    "waistToHips": 134,
+    "waistToKnee": 662,
+    "waistToSeat": 279,
+    "waistToUnderbust": 57,
+    "waistToUpperLeg": 352,
+    "wrist": 180
+  },
+  "options": {},
+  "sa": 10,
+  "complete": true,
+  "layout": {},
+  "edits": {},
+  "seams": null,
+  "anchors": [
+    {
+      "id": "front-cf",
+      "piece": "brian.front",
+      "from": "cfNeck",
+      "to": "cfHem",
+      "line": "CF"
+    },
+    {
+      "id": "front-shoulder",
+      "piece": "brian.front",
+      "from": "s3ArmholeSplit",
+      "to": "s3CollarSplit",
+      "line": "Shoulder"
+    },
+    {
+      "id": "front-chest",
+      "piece": "brian.front",
+      "from": "cbChest",
+      "to": "chest",
+      "line": "Chest"
+    },
+    {
+      "id": "front-waist",
+      "piece": "brian.front",
+      "from": "cfWaist",
+      "to": "waist",
+      "line": "Waist"
+    },
+    {
+      "id": "pin-mxnvdmoy-0",
+      "piece": "brian.front",
+      "from": "hem",
+      "to": "armhole",
+      "line": "CB"
+    }
+  ]
+}

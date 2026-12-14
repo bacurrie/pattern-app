@@ -39,6 +39,14 @@
         </div>
         <label class="check"><input type="checkbox" id="show-seams" checked /> Show seams</label>
       </div>
+      <div class="pin-bar" id="pin-bar" hidden>
+        <output aria-live="polite"></output>
+        <label for="pin-line">Pin to body line</label>
+        <select id="pin-line"></select>
+        <button type="button" id="pin-btn">Pin</button>
+        <button type="button" id="pin-cancel">Cancel pick</button>
+        <label class="check"><input type="checkbox" id="pick-points" /> Pick points (or Alt-click)</label>
+      </div>
       <div class="stage pattern-stage" id="pattern-stage" tabindex="0"
            aria-label="Flat pattern. Arrow keys pan or nudge the selection, plus and minus zoom, 0 fits, [ and ] step through pieces or anchors, Escape deselects."></div>
       <p class="status" id="editor-status" aria-live="polite">Move: drag pieces. Direct: click a piece, drag anchors, handles or segments. Shift-click adds anchors, arrows nudge, Esc deselects.</p>
@@ -55,6 +63,7 @@
           <label><input type="radio" name="mode" value="garment" checked /> Garment</label>
           <label><input type="radio" name="mode" value="model" /> 3D model</label>
         </fieldset>
+        <label class="check"><input type="checkbox" id="show-grid" checked /> Body grid</label>
         <fieldset class="segmented" id="pose-field">
           <legend>Pose</legend>
           <label><input type="radio" name="pose" value="relaxed" checked /> Relaxed</label>
@@ -74,6 +83,7 @@
       </div>
       <div class="stage viewer-stage" id="viewer-stage"></div>
       <p class="status" id="preview-status" aria-live="polite"></p>
+      <p class="legend" id="grid-legend"><span class="swatch grid"></span> <span></span></p>
       <p class="note">Proportion preview, not a cloth simulation: the flat pattern pieces are warped onto the mannequin as drafted, with no drape or physics.</p>
     </section>
 
@@ -109,6 +119,10 @@
         <p class="hint">Which edges sew together. Use the Seams tool (S): click an edge, Shift-click to extend it, then click the edge it sews to.</p>
         <ul class="seam-list" id="seam-list"></ul>
         <div class="buttons wrap"><button type="button" id="reset-seams">Reset seams to the design's defaults</button></div>
+        <h3>Body anchors</h3>
+        <p class="hint">Pins from pattern edges or points to lines on the mannequin. The 3D view places each piece by these pins. With the Seams tool, pick an edge or point, then choose a body line and press Pin.</p>
+        <ul class="seam-list" id="anchor-list"></ul>
+        <div class="buttons wrap"><button type="button" id="reset-anchors">Reset anchors to the design's defaults</button></div>
       </section>
 
       <section aria-labelledby="options-title">

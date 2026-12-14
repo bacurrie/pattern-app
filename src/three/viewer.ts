@@ -129,6 +129,14 @@ export class Viewer {
 
   requestRender(): void { this.render() }
 
+  // Replace the overlay layer (body grid). Pass null to clear it.
+  setOverlay(group: THREE.Group | null): void {
+    dispose(this.overlay)
+    this.overlay.clear()
+    if (group) this.overlay.add(group)
+    this.render()
+  }
+
   async loadModel(file: File): Promise<string> {
     const obj = await loadModelFile(file, this.bodyMat)
     for (const c of [...this.modelGroup.children]) { dispose(c); this.modelGroup.remove(c) }

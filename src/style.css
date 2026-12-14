@@ -17,6 +17,7 @@
   --page-margin: clamp(8px, 2vw, 24px);
   --panel-width: 22rem;     /* controls column on desktop */
   --view-min-height: 420px; /* pattern/3D height on phones */
+  --stage-min-height: 340px; /* smallest pattern/3D drawing area on desktop */
   --breakpoint-note: "stack below 900px"; /* the media query below uses 900px */
 
   /* Flat pattern */
@@ -31,6 +32,8 @@
   --seam-warn-mm: 3;        /* seam length mismatch (mm) that turns the label red */
   --seam-warn-color: #ff6b6b;
   --seam-width: 4px;
+  --anchor-color: #ff6bd5;  /* edges pinned to a body line */
+  --body-grid: #7cf2c4;     /* guide lines on the mannequin */
 
   /* 3D (read once at start-up) */
   --viewer-bg: #2b323a;
@@ -74,12 +77,13 @@ input, select { padding: 4px 6px; min-width: 0; }
 #preview-panel { grid-area: preview; }
 .controls { grid-area: controls; overflow-y: auto; }
 .panel { background: var(--panel); border: var(--border); padding: var(--space); min-height: 0; }
-.view { display: flex; flex-direction: column; gap: var(--space); }
+.view { display: flex; flex-direction: column; gap: var(--space); overflow: auto; }
+.view > :not(.stage) { flex: none; }
 .view-bar { display: flex; flex-wrap: wrap; gap: var(--space); align-items: center; justify-content: space-between; }
 .buttons { display: flex; gap: 4px; }
 .buttons.wrap { flex-wrap: wrap; margin-top: var(--space); }
-.stage { flex: 1 1 auto; position: relative; min-height: 0; border: var(--border); overflow: hidden; }
-.status { color: var(--muted); min-height: 1.4em; }
+.stage { flex: 1 1 auto; position: relative; min-height: var(--stage-min-height); border: var(--border); overflow: hidden; }
+.status { color: var(--muted); min-height: 1.4em; font-size: 0.9em; }
 .note { color: var(--muted); font-size: 0.85em; }
 
 @media (max-width: 900px) {
@@ -159,6 +163,17 @@ summary { cursor: pointer; }
 .swatch { width: 0.8rem; height: 0.8rem; display: inline-block; }
 .hint { color: var(--muted); font-size: 0.85em; margin-top: 4px; }
 .check { display: inline-flex; gap: 6px; align-items: center; }
+
+/* ==== Body anchors ===================================================== */
+.pattern-stage .anchor-bar { fill: none; stroke: var(--anchor-color); stroke-width: 7px; vector-effect: non-scaling-stroke; stroke-linecap: butt; opacity: 0.55; }
+.pattern-stage .pin-needle { stroke: var(--anchor-color); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.pattern-stage .pin-head { fill: var(--anchor-color); stroke: var(--pattern-bg); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.pattern-stage .pin-label { fill: var(--anchor-color); paint-order: stroke; stroke: var(--pattern-bg); stroke-width: 3px; font-family: var(--font); font-weight: bold; }
+.pin-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 0.9em; }
+.pin-bar output { color: var(--muted); flex-basis: 100%; }
+.swatch.pin { background: var(--anchor-color); border-radius: 50%; }
+.swatch.grid { background: var(--body-grid); }
+.legend { color: var(--muted); font-size: 0.85em; }
 
 /* ==== 3D ================================================================== */
 .viewer-stage { background: var(--viewer-bg); }

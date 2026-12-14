@@ -25,6 +25,9 @@ export interface SeamToolHost {
 export class SeamTool {
   show = true
   pending: Edge | null = null
+  pointMode = false // pick single points (for pinning to the body) instead of edges
+  pendingPoint: { piece: string; name: string } | null = null
+  onPendingChange: (() => void) | null = null
   private pieces = new Map<string, Piece>()
 
   constructor(private editor: Editor, private view: PatternView, private host: SeamToolHost, private list: HTMLElement) {
@@ -49,6 +52,8 @@ export class SeamTool {
 
   cancel(): void {
     this.pending = null
+    this.pendingPoint = null
+    this.onPendingChange?.()
     this.editor.redecorate()
     this.renderList()
   }
@@ -56,8 +61,19 @@ export class SeamTool {
   private onPieceClick(pieceId: string, pt: Pt, e: PointerEvent): boolean {
     const piece = this.pieces.get(pieceId)
     if (!piece) return false
-    const near = nearestSegment(piece, pt)
     const tol = (e.pointerType === 'touch' ? 16 : 8) / this.view.pxPerMm()
+    if (this.pointMode || e.altKey) {
+      const a = piece.anchors.reduce((m, q) => (Math.hypot(q.p.x - pt.x, q.p.y - pt.y) < Math.hypot(m.p.x - pt.x, m.p.y - pt.y) ? q : m))
+      if (Math.hypot(a.p.x - pt.x, a.p.y - pt.y) > tol * 2) { this.host.status('Click closer to a corner point'); return true }
+      this.pending = null
+      this.pendingPoint = { piece: pieceId, name: a.name }
+      this.host.status('Point: ' + piece.meta.label + ' ' + a.name + '. Choose a body line and press Pin.')
+      this.onPendingChange?.()
+      this.editor.redecorate()
+      return true
+    }
+    this.pendingPoint = null
+    const near = nearestSegment(piece, pt)
     if (near.d > tol) {
       this.host.status('Click on an edge of the outline to pick it')
       return true
@@ -83,6 +99,7 @@ export class SeamTool {
       this.host.status('Sewn: ' + edgeLabel(this.pieces, s.a) + ' ↔ ' + edgeLabel(this.pieces, s.b))
       this.host.changed()
     }
+    this.onPendingChange?.()
     this.editor.redecorate()
     this.renderList()
     return true

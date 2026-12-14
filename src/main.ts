@@ -6,6 +6,8 @@ import { draftProject } from './draft'
 import type { DraftResult } from './draft'
 import { Editor } from './editor'
 import { SeamTool } from './seam-tool'
+import { AnchorTool } from './anchor-tool'
+import { buildBodyGrid, GRID_LINES } from './three/body-grid'
 import type { Tool } from './editor'
 import { applyEdits } from './pieces'
 import type { Piece } from './pieces'
@@ -42,6 +44,14 @@ const seamTool = new SeamTool(editor, patternView, {
   changed: () => update(),
   status: (t) => { $('editor-status').textContent = t },
 }, $('seam-list'))
+
+const anchorTool = new AnchorTool(seamTool, editor, {
+  project: () => project,
+  design: () => findDesign(project.design),
+  changed: () => update(),
+  status: (t) => { $('editor-status').textContent = t },
+}, $('pin-bar'), $('pin-line') as HTMLSelectElement, $('anchor-list'))
+let showGrid = true
 
 // Drafting is the slow part; edits and layout changes reuse the last draft.
 let draftKey = ''
@@ -83,6 +93,7 @@ function redraw(): void {
   // Manual edits sit on top of the parametric draft.
   const pieces = new Map<string, Piece>(result.pieces.map((p) => [p.meta.id, applyEdits(p, project.edits[p.meta.id])]))
   seamTool.setPieces(pieces)
+  anchorTool.setPieces(pieces)
   lastPieces = pieces
   editor.render(pieces)
 
@@ -92,6 +103,7 @@ function redraw(): void {
     ? warpPieces(body, pieces, project.anchors ?? design.anchors, project.seams ?? design.seams, design.highlights)
     : null
   viewer.setFigure(body, warp)
+  viewer.setOverlay(showGrid ? buildBodyGrid(body, getComputedStyle(document.documentElement).getPropertyValue('--body-grid').trim() || '#7cf2c4') : null)
   lastWarp = warp
 
   const m = result.metrics
@@ -192,14 +204,17 @@ $('pattern-zoom-in').addEventListener('click', () => patternView.zoomBy(0.8))
 $('pattern-zoom-out').addEventListener('click', () => patternView.zoomBy(1.25))
 $('pattern-fit').addEventListener('click', () => patternView.fit())
 for (const r of document.querySelectorAll<HTMLInputElement>('input[name="tool"]'))
-  r.addEventListener('change', () => editor.setTool(r.value as Tool))
+  r.addEventListener('change', () => {
+    editor.setTool(r.value as Tool)
+    $('pin-bar').hidden = r.value !== 'seams'
+  })
 document.addEventListener('keydown', (e) => {
   const t = e.target as HTMLElement
   if (t instanceof HTMLInputElement || t instanceof HTMLSelectElement || e.ctrlKey || e.metaKey || e.altKey) return
   const tool = ({ v: 'move', a: 'direct', s: 'seams' } as Record<string, Tool>)[e.key.toLowerCase()]
   if (!tool) return
   const radio = document.querySelector<HTMLInputElement>('input[name="tool"][value="' + tool + '"]')
-  if (radio) { radio.checked = true; editor.setTool(tool) }
+  if (radio) { radio.checked = true; editor.setTool(tool); $('pin-bar').hidden = tool !== 'seams' }
 })
 $('reset-piece').addEventListener('click', () => editor.resetPiece())
 $('show-seams').addEventListener('change', (e) => {
@@ -207,6 +222,16 @@ $('show-seams').addEventListener('change', (e) => {
   editor.redecorate()
 })
 $('reset-seams').addEventListener('click', () => seamTool.resetToDefaults())
+$('reset-anchors').addEventListener('click', () => anchorTool.resetToDefaults())
+$('pin-btn').addEventListener('click', () => anchorTool.pin())
+$('pin-cancel').addEventListener('click', () => seamTool.cancel())
+$('pick-points').addEventListener('change', (e) => { seamTool.pointMode = (e.target as HTMLInputElement).checked })
+$('show-grid').addEventListener('change', (e) => {
+  showGrid = (e.target as HTMLInputElement).checked
+  $('grid-legend').hidden = !showGrid
+  update()
+})
+$('grid-legend').querySelector('span:last-child')!.textContent = 'Body grid: ' + GRID_LINES.join(' · ')
 $('pattern-stage').addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && seamTool.pending) seamTool.cancel()
 })
@@ -241,8 +266,9 @@ $('model-file').addEventListener('change', async (e) => {
 syncForm()
 
 // Handle for automated screenshots and debugging in the browser console.
-declare global { interface Window { patternApp?: { viewer: Viewer; project: () => Project; warp: () => unknown; anchorPos: (piece: string, name: string) => { x: number; y: number } | undefined } } }
+declare global { interface Window { patternApp?: { update: () => void; viewer: Viewer; project: () => Project; warp: () => unknown; anchorPos: (piece: string, name: string) => { x: number; y: number } | undefined } } }
 window.patternApp = {
+  update: () => update(),
   viewer, project: () => project, warp: () => lastWarp,
   anchorPos: (piece, name) => lastPieces.get(piece)?.anchors.find((a) => a.name === name)?.p,
 }
