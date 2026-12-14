@@ -17,6 +17,7 @@
   --page-margin: clamp(8px, 2vw, 24px);
   --panel-width: 22rem;     /* controls column on desktop */
   --view-min-height: 420px; /* pattern/3D height on phones */
+  --stage-min-height: 340px; /* smallest pattern/3D drawing area on desktop */
   --breakpoint-note: "stack below 900px"; /* the media query below uses 900px */
 
   /* Flat pattern */
@@ -25,7 +26,14 @@
   --pattern-sa: #9fb3c8;
   --pattern-note: #ffd479;
   --pattern-mark: #9fd3ff;
-  --pattern-stroke: 0.8;    /* mm; FreeSewing draws in mm */
+  --pattern-stroke: 0.8;    /* line weight (screen px, non-scaling) */
+  --edit-color: #9fd3ff;    /* selected piece, anchors, handles */
+  --edit-handle: #ffd479;
+  --seam-warn-mm: 3;        /* seam length mismatch (mm) that turns the label red */
+  --seam-warn-color: #ff6b6b;
+  --seam-width: 4px;
+  --anchor-color: #ff6bd5;  /* edges pinned to a body line */
+  --body-grid: #7cf2c4;     /* guide lines on the mannequin */
 
   /* 3D (read once at start-up) */
   --viewer-bg: #2b323a;
@@ -33,7 +41,8 @@
   --mannequin-color: #c8cdd3;
   --garment-color: #6fb3e0;
   --garment-line: #ffffff;
-  --garment-opacity: 0.55;
+  --garment-accent: #ff9f5a;  /* armhole + neckline lines in 3D */
+  --garment-opacity: 0.82;
 }
 
 /* ==== Base =============================================================== */
@@ -68,12 +77,13 @@ input, select { padding: 4px 6px; min-width: 0; }
 #preview-panel { grid-area: preview; }
 .controls { grid-area: controls; overflow-y: auto; }
 .panel { background: var(--panel); border: var(--border); padding: var(--space); min-height: 0; }
-.view { display: flex; flex-direction: column; gap: var(--space); }
+.view { display: flex; flex-direction: column; gap: var(--space); overflow: auto; }
+.view > :not(.stage) { flex: none; }
 .view-bar { display: flex; flex-wrap: wrap; gap: var(--space); align-items: center; justify-content: space-between; }
 .buttons { display: flex; gap: 4px; }
 .buttons.wrap { flex-wrap: wrap; margin-top: var(--space); }
-.stage { flex: 1 1 auto; position: relative; min-height: 0; border: var(--border); overflow: hidden; }
-.status { color: var(--muted); min-height: 1.4em; }
+.stage { flex: 1 1 auto; position: relative; min-height: var(--stage-min-height); border: var(--border); overflow: hidden; }
+.status { color: var(--muted); min-height: 1.4em; font-size: 0.9em; }
 .note { color: var(--muted); font-size: 0.85em; }
 
 @media (max-width: 900px) {
@@ -125,6 +135,45 @@ summary { cursor: pointer; }
 .pattern-stage .text-4xl { font-size: 18px; }
 .pattern-stage .center { text-anchor: middle; }
 .pattern-stage .right { text-anchor: end; }
+
+/* ==== Editing layer ===================================================== */
+.tool-bar { display: flex; flex-wrap: wrap; gap: var(--space); align-items: center; justify-content: space-between; }
+.pattern-stage .fs-replaced { display: none; }
+.pattern-stage .fs-stale { opacity: 0.25; }
+.pattern-stage .piece-outline { fill: rgba(255, 255, 255, 0.02); stroke: var(--pattern-line); stroke-width: calc(var(--pattern-stroke) * 2); pointer-events: all; cursor: move; }
+.pattern-stage .piece-outline.edited { stroke-dasharray: none; }
+.pattern-stage .piece-outline.selected { stroke: var(--edit-color); stroke-width: calc(var(--pattern-stroke) * 3); }
+.pattern-stage .handle-line { stroke: var(--edit-handle); stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
+.pattern-stage .handle { fill: var(--bg); stroke: var(--edit-handle); stroke-width: 1.5; cursor: pointer; }
+.pattern-stage .anchor { fill: var(--bg); stroke: var(--edit-color); stroke-width: 1.5; vector-effect: non-scaling-stroke; cursor: pointer; }
+.pattern-stage .anchor.selected { fill: var(--edit-color); }
+
+/* ==== Seams =========================================================== */
+.seam-layer { pointer-events: none; }
+.pattern-stage .seam-edge { fill: none; stroke: currentColor; stroke-width: var(--seam-width); vector-effect: non-scaling-stroke; opacity: 0.9; }
+.pattern-stage .seam-link { stroke: currentColor; stroke-width: 1.5; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
+.pattern-stage .seam-link.mid { stroke-dasharray: 2 4; }
+.pattern-stage .seam-start { fill: currentColor; stroke: none; }
+.pattern-stage .seam-label { fill: currentColor; text-anchor: middle; paint-order: stroke; stroke: var(--pattern-bg); stroke-width: 3px; font-family: var(--font); }
+.pattern-stage .seam-label.warn { fill: var(--seam-warn-color); }
+.pattern-stage .seam-pending { fill: none; stroke: var(--edit-color); stroke-width: 6px; vector-effect: non-scaling-stroke; stroke-linecap: round; opacity: 0.8; }
+.seam-list { list-style: none; padding: 0; margin: var(--space) 0 0; display: grid; gap: 6px; }
+.seam-list li { display: grid; grid-template-columns: 0.8rem 1fr auto auto; gap: 6px; align-items: center; font-size: 0.85em; }
+.seam-list button { padding: 0 6px; }
+.swatch { width: 0.8rem; height: 0.8rem; display: inline-block; }
+.hint { color: var(--muted); font-size: 0.85em; margin-top: 4px; }
+.check { display: inline-flex; gap: 6px; align-items: center; }
+
+/* ==== Body anchors ===================================================== */
+.pattern-stage .anchor-bar { fill: none; stroke: var(--anchor-color); stroke-width: 7px; vector-effect: non-scaling-stroke; stroke-linecap: butt; opacity: 0.55; }
+.pattern-stage .pin-needle { stroke: var(--anchor-color); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.pattern-stage .pin-head { fill: var(--anchor-color); stroke: var(--pattern-bg); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.pattern-stage .pin-label { fill: var(--anchor-color); paint-order: stroke; stroke: var(--pattern-bg); stroke-width: 3px; font-family: var(--font); font-weight: bold; }
+.pin-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 0.9em; }
+.pin-bar output { color: var(--muted); flex-basis: 100%; }
+.swatch.pin { background: var(--anchor-color); border-radius: 50%; }
+.swatch.grid { background: var(--body-grid); }
+.legend { color: var(--muted); font-size: 0.85em; }
 
 /* ==== 3D ================================================================== */
 .viewer-stage { background: var(--viewer-bg); }

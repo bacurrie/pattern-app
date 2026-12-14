@@ -3,21 +3,67 @@ import './style.css'
 import type { Project } from './project'
 import { downloadProject, loadLocal, newProject, readProjectFile, saveLocal } from './project'
 import { draftProject } from './draft'
+import type { DraftResult } from './draft'
+import { Editor } from './editor'
+import { SeamTool } from './seam-tool'
+import { AnchorTool } from './anchor-tool'
+import { buildBodyGrid, GRID_LINES } from './three/body-grid'
+import type { Tool } from './editor'
+import { applyEdits } from './pieces'
+import type { Piece } from './pieces'
 import { DESIGNS } from './designs'
 import { findPreset } from './presets'
 import { fillPresetSelect, renderMeasurements, renderOptions } from './controls'
 import { PatternView } from './pattern-view'
 import { Viewer } from './three/viewer'
 import type { ViewerMode } from './three/viewer'
-import { buildBody, buildGarment } from './three/body'
+import { buildBody } from './three/body'
+import type { Pose } from './three/body'
+import { warpPieces } from './three/warp'
+import { findDesign } from './designs'
 import { formatLength } from './units'
 import type { Unit } from './units'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 
 let project: Project = loadLocal() ?? newProject()
+let pose: Pose = 'relaxed'
+let lastWarp: ReturnType<typeof warpPieces> | null = null
+let lastPieces = new Map<string, Piece>()
 
 const patternView = new PatternView($('pattern-stage'))
+const editor = new Editor(patternView, {
+  project: () => project,
+  changed: () => update(),
+  status: (t) => { $('editor-status').textContent = t },
+})
+
+const seamTool = new SeamTool(editor, patternView, {
+  project: () => project,
+  design: () => findDesign(project.design),
+  changed: () => update(),
+  status: (t) => { $('editor-status').textContent = t },
+}, $('seam-list'))
+
+const anchorTool = new AnchorTool(seamTool, editor, {
+  project: () => project,
+  design: () => findDesign(project.design),
+  changed: () => update(),
+  status: (t) => { $('editor-status').textContent = t },
+}, $('pin-bar'), $('pin-line') as HTMLSelectElement, $('anchor-list'))
+let showGrid = true
+
+// Drafting is the slow part; edits and layout changes reuse the last draft.
+let draftKey = ''
+let draftCache: DraftResult | null = null
+function draftCached(): DraftResult {
+  const key = JSON.stringify([project.design, project.measurements, project.options, project.sa, project.complete, project.units])
+  if (key !== draftKey || !draftCache) {
+    draftCache = draftProject(project)
+    draftKey = key
+  }
+  return draftCache
+}
 const viewer = new Viewer($('viewer-stage'))
 
 // ---- Redraw (coalesced to one per animation frame) -------------------------
@@ -32,7 +78,7 @@ function update(): void {
 }
 
 function redraw(): void {
-  const result = draftProject(project)
+  const result = draftCached()
   const status = $('pattern-status')
   if (result.missing.length) {
     patternView.clear()
@@ -44,18 +90,34 @@ function redraw(): void {
     patternView.show(result.svg)
     status.textContent = 'Front and back are half pieces (cut on the fold). Drawn in millimetres.'
   }
+  // Manual edits sit on top of the parametric draft.
+  const pieces = new Map<string, Piece>(result.pieces.map((p) => [p.meta.id, applyEdits(p, project.edits[p.meta.id])]))
+  seamTool.setPieces(pieces)
+  anchorTool.setPieces(pieces)
+  lastPieces = pieces
+  editor.render(pieces)
 
-  const body = buildBody(project.measurements)
-  const shell = result.metrics ? buildGarment(body, result.metrics) : null
-  viewer.setFigure(body, shell)
+  const body = buildBody(project.measurements, pose)
+  const design = findDesign(project.design)
+  const warp = design && pieces.size
+    ? warpPieces(body, pieces, project.anchors ?? design.anchors, project.seams ?? design.seams, design.highlights)
+    : null
+  viewer.setFigure(body, warp)
+  viewer.setOverlay(showGrid ? buildBodyGrid(body, getComputedStyle(document.documentElement).getPropertyValue('--body-grid').trim() || '#7cf2c4') : null)
+  lastWarp = warp
 
   const m = result.metrics
   const u = project.units
   $('preview-status').textContent = m
     ? 'Chest ' + formatLength(m.chestCirc, u) + ' (' + ease(m.chestCirc, project.measurements.chest, u) + ' ease) · length ' + formatLength(m.length, u) +
-      ' · sleeve ' + formatLength(m.sleeveLength, u) + (shell?.tight.length ? ' · tighter than body at: ' + shell.tight.join(', ') : '')
+      ' · sleeve ' + formatLength(m.sleeveLength, u) +
+      (warp?.cap ? ' · sleeve cap ease ' + signed(warp.cap.capLength - warp.cap.armholeLength, u) + ' (cap ' + formatLength(warp.cap.capLength, u) + ', armhole ' + formatLength(warp.cap.armholeLength, u) + '; spread evenly along the 3D armhole)' : '')
     : 'Mannequin only (no pattern drafted).'
   saveLocal(project)
+}
+
+function signed(mm: number, u: Unit): string {
+  return (mm >= 0 ? '+' : '−') + formatLength(Math.abs(mm), u)
 }
 
 function ease(garment: number, body: number | undefined, u: Unit): string {
@@ -141,11 +203,50 @@ $('start-over').addEventListener('click', () => {
 $('pattern-zoom-in').addEventListener('click', () => patternView.zoomBy(0.8))
 $('pattern-zoom-out').addEventListener('click', () => patternView.zoomBy(1.25))
 $('pattern-fit').addEventListener('click', () => patternView.fit())
+for (const r of document.querySelectorAll<HTMLInputElement>('input[name="tool"]'))
+  r.addEventListener('change', () => {
+    editor.setTool(r.value as Tool)
+    $('pin-bar').hidden = r.value !== 'seams'
+  })
+document.addEventListener('keydown', (e) => {
+  const t = e.target as HTMLElement
+  if (t instanceof HTMLInputElement || t instanceof HTMLSelectElement || e.ctrlKey || e.metaKey || e.altKey) return
+  const tool = ({ v: 'move', a: 'direct', s: 'seams' } as Record<string, Tool>)[e.key.toLowerCase()]
+  if (!tool) return
+  const radio = document.querySelector<HTMLInputElement>('input[name="tool"][value="' + tool + '"]')
+  if (radio) { radio.checked = true; editor.setTool(tool); $('pin-bar').hidden = tool !== 'seams' }
+})
+$('reset-piece').addEventListener('click', () => editor.resetPiece())
+$('show-seams').addEventListener('change', (e) => {
+  seamTool.show = (e.target as HTMLInputElement).checked
+  editor.redecorate()
+})
+$('reset-seams').addEventListener('click', () => seamTool.resetToDefaults())
+$('reset-anchors').addEventListener('click', () => anchorTool.resetToDefaults())
+$('pin-btn').addEventListener('click', () => anchorTool.pin())
+$('pin-cancel').addEventListener('click', () => seamTool.cancel())
+$('pick-points').addEventListener('change', (e) => { seamTool.pointMode = (e.target as HTMLInputElement).checked })
+$('show-grid').addEventListener('change', (e) => {
+  showGrid = (e.target as HTMLInputElement).checked
+  $('grid-legend').hidden = !showGrid
+  update()
+})
+$('grid-legend').querySelector('span:last-child')!.textContent = 'Body grid: ' + GRID_LINES.join(' · ')
+$('pattern-stage').addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && seamTool.pending) seamTool.cancel()
+})
+$('undo').addEventListener('click', () => editor.undo())
+$('redo').addEventListener('click', () => editor.redo())
 $('rotate-left').addEventListener('click', () => viewer.rotateBy(-Math.PI / 8))
 $('rotate-right').addEventListener('click', () => viewer.rotateBy(Math.PI / 8))
 $('zoom-in').addEventListener('click', () => viewer.zoomBy(0.8))
 $('zoom-out').addEventListener('click', () => viewer.zoomBy(1.25))
 $('reset-view').addEventListener('click', () => viewer.resetView())
+for (const r of document.querySelectorAll<HTMLInputElement>('input[name="pose"]'))
+  r.addEventListener('change', () => {
+    pose = r.value as Pose
+    update()
+  })
 for (const r of document.querySelectorAll<HTMLInputElement>('input[name="mode"]'))
   r.addEventListener('change', () => {
     const mode = r.value as ViewerMode
@@ -163,3 +264,12 @@ $('model-file').addEventListener('change', async (e) => {
 })
 
 syncForm()
+
+// Handle for automated screenshots and debugging in the browser console.
+declare global { interface Window { patternApp?: { update: () => void; viewer: Viewer; project: () => Project; warp: () => unknown; anchorPos: (piece: string, name: string) => { x: number; y: number } | undefined } } }
+window.patternApp = {
+  update: () => update(),
+  viewer, project: () => project, warp: () => lastWarp,
+  anchorPos: (piece, name) => lastPieces.get(piece)?.anchors.find((a) => a.name === name)?.p,
+}
+void editor

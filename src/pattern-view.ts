@@ -9,6 +9,8 @@ export class PatternView {
   private bounds: Box = { x: 0, y: 0, w: 100, h: 100 }
   private touched = false // has the user panned/zoomed? if not, refit on every redraw
   private pointers = new Map<number, { x: number; y: number }>()
+  onView: (() => void) | null = null // called after every pan/zoom
+  keyHook: ((e: KeyboardEvent) => boolean) | null = null // return true if the key was handled
 
   constructor(private stage: HTMLElement) {
     stage.addEventListener('wheel', (e) => {
@@ -26,10 +28,15 @@ export class PatternView {
     stage.addEventListener('keydown', (e) => this.onKey(e))
   }
 
-  show(svgText: string): void {
+  get element(): SVGSVGElement | null { return this.svg }
+
+  // Screen size of one SVG unit (mm), for drawing handles at a constant pixel size.
+  pxPerMm(): number { return 1 / this.mmPerPixel() }
+
+  show(svgText: string): SVGSVGElement | null {
     const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml')
     const root = doc.documentElement
-    if (!(root instanceof SVGSVGElement)) return
+    if (!(root instanceof SVGSVGElement)) return null
     const vb = root.viewBox.baseVal
     this.bounds = { x: vb.x, y: vb.y, w: vb.width || 100, h: vb.height || 100 }
     root.removeAttribute('width')
@@ -42,6 +49,7 @@ export class PatternView {
     this.svg = svg
     if (!this.touched) this.fit()
     else this.apply()
+    return svg
   }
 
   clear(): void {
@@ -91,6 +99,7 @@ export class PatternView {
   }
 
   private onKey(e: KeyboardEvent): void {
+    if (this.keyHook?.(e)) return
     const step = this.view.w * 0.1
     const keys: Record<string, () => void> = {
       ArrowLeft: () => this.panBy(-step, 0),
@@ -123,5 +132,6 @@ export class PatternView {
   private apply(): void {
     const v = this.view
     this.svg?.setAttribute('viewBox', [v.x, v.y, v.w, v.h].join(' '))
+    this.onView?.()
   }
 }
