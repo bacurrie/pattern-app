@@ -3,6 +3,11 @@ import './style.css'
 import type { Project } from './project'
 import { downloadProject, loadLocal, newProject, readProjectFile, saveLocal } from './project'
 import { draftProject } from './draft'
+import type { DraftResult } from './draft'
+import { Editor } from './editor'
+import type { Tool } from './editor'
+import { applyEdits } from './pieces'
+import type { Piece } from './pieces'
 import { DESIGNS } from './designs'
 import { findPreset } from './presets'
 import { fillPresetSelect, renderMeasurements, renderOptions } from './controls'
@@ -23,6 +28,23 @@ let pose: Pose = 'relaxed'
 let lastWarp: ReturnType<typeof warpPieces> | null = null
 
 const patternView = new PatternView($('pattern-stage'))
+const editor = new Editor(patternView, {
+  project: () => project,
+  changed: () => update(),
+  status: (t) => { $('editor-status').textContent = t },
+})
+
+// Drafting is the slow part; edits and layout changes reuse the last draft.
+let draftKey = ''
+let draftCache: DraftResult | null = null
+function draftCached(): DraftResult {
+  const key = JSON.stringify([project.design, project.measurements, project.options, project.sa, project.complete, project.units])
+  if (key !== draftKey || !draftCache) {
+    draftCache = draftProject(project)
+    draftKey = key
+  }
+  return draftCache
+}
 const viewer = new Viewer($('viewer-stage'))
 
 // ---- Redraw (coalesced to one per animation frame) -------------------------
@@ -37,7 +59,7 @@ function update(): void {
 }
 
 function redraw(): void {
-  const result = draftProject(project)
+  const result = draftCached()
   const status = $('pattern-status')
   if (result.missing.length) {
     patternView.clear()
@@ -49,11 +71,15 @@ function redraw(): void {
     patternView.show(result.svg)
     status.textContent = 'Front and back are half pieces (cut on the fold). Drawn in millimetres.'
   }
+  // Manual edits sit on top of the parametric draft.
+  const pieces = new Map<string, Piece>(result.pieces.map((p) => [p.meta.id, applyEdits(p, project.edits[p.meta.id])]))
+  editor.render(pieces)
 
   const body = buildBody(project.measurements, pose)
   const design = findDesign(project.design)
-  const pieces = new Map(result.pieces.map((p) => [p.meta.id, p]))
-  const warp = design && pieces.size ? warpPieces(body, pieces, design.anchors, design.seams, design.highlights) : null
+  const warp = design && pieces.size
+    ? warpPieces(body, pieces, project.anchors ?? design.anchors, project.seams ?? design.seams, design.highlights)
+    : null
   viewer.setFigure(body, warp)
   lastWarp = warp
 
@@ -154,6 +180,19 @@ $('start-over').addEventListener('click', () => {
 $('pattern-zoom-in').addEventListener('click', () => patternView.zoomBy(0.8))
 $('pattern-zoom-out').addEventListener('click', () => patternView.zoomBy(1.25))
 $('pattern-fit').addEventListener('click', () => patternView.fit())
+for (const r of document.querySelectorAll<HTMLInputElement>('input[name="tool"]'))
+  r.addEventListener('change', () => editor.setTool(r.value as Tool))
+document.addEventListener('keydown', (e) => {
+  const t = e.target as HTMLElement
+  if (t instanceof HTMLInputElement || t instanceof HTMLSelectElement || e.ctrlKey || e.metaKey || e.altKey) return
+  const tool = ({ v: 'move', a: 'direct', s: 'seams' } as Record<string, Tool>)[e.key.toLowerCase()]
+  if (!tool) return
+  const radio = document.querySelector<HTMLInputElement>('input[name="tool"][value="' + tool + '"]')
+  if (radio) { radio.checked = true; editor.setTool(tool) }
+})
+$('reset-piece').addEventListener('click', () => editor.resetPiece())
+$('undo').addEventListener('click', () => editor.undo())
+$('redo').addEventListener('click', () => editor.redo())
 $('rotate-left').addEventListener('click', () => viewer.rotateBy(-Math.PI / 8))
 $('rotate-right').addEventListener('click', () => viewer.rotateBy(Math.PI / 8))
 $('zoom-in').addEventListener('click', () => viewer.zoomBy(0.8))
@@ -185,3 +224,4 @@ syncForm()
 // Handle for automated screenshots and debugging in the browser console.
 declare global { interface Window { patternApp?: { viewer: Viewer; project: () => Project; warp: () => unknown } } }
 window.patternApp = { viewer, project: () => project, warp: () => lastWarp }
+void editor

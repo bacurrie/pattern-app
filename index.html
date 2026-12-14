@@ -25,9 +25,24 @@
           <button type="button" id="pattern-fit">Fit</button>
         </div>
       </div>
+      <div class="tool-bar">
+        <fieldset class="segmented">
+          <legend>Tool</legend>
+          <label title="Drag pieces around the sheet (V)"><input type="radio" name="tool" value="move" checked /> Move</label>
+          <label title="Reshape: anchors, handles, segments (A)"><input type="radio" name="tool" value="direct" /> Direct</label>
+          <label title="Link edges that sew together (S)"><input type="radio" name="tool" value="seams" /> Seams</label>
+        </fieldset>
+        <div class="buttons" role="group" aria-label="Edit">
+          <button type="button" id="undo" title="Undo (Ctrl/Cmd+Z)">Undo</button>
+          <button type="button" id="redo" title="Redo (Shift+Ctrl/Cmd+Z)">Redo</button>
+          <button type="button" id="reset-piece">Reset piece</button>
+        </div>
+      </div>
       <div class="stage pattern-stage" id="pattern-stage" tabindex="0"
-           aria-label="Flat pattern. Arrow keys pan, plus and minus zoom, 0 fits."></div>
+           aria-label="Flat pattern. Arrow keys pan or nudge the selection, plus and minus zoom, 0 fits, [ and ] step through pieces or anchors, Escape deselects."></div>
+      <p class="status" id="editor-status" aria-live="polite">Move: drag pieces. Direct: click a piece, drag anchors, handles or segments. Shift-click adds anchors, arrows nudge, Esc deselects.</p>
       <p class="status" id="pattern-status" aria-live="polite"></p>
+      <p class="note">Manual edits are offsets on top of the draft. After big measurement changes, heavily edited pieces may look odd. Use Reset piece to go back to the draft.</p>
     </section>
 
     <!-- 3D preview -->

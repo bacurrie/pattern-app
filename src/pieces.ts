@@ -44,8 +44,10 @@ export function readPiece(part: FsPart, meta: PieceMeta): Piece | null {
   const p = part as FsPartFull
   const ops = p.paths?.seam?.ops
   if (!ops?.length) return null
+  // A point object can carry several names (e.g. s3ArmholeSplit = shoulder). The last name
+  // defined is the most specific one and stays the same when options split the points apart.
   const names = new Map<Pt, string>()
-  for (const [k, v] of Object.entries(p.points)) if (!names.has(v)) names.set(v, k)
+  for (const [k, v] of Object.entries(p.points)) if (!k.startsWith('_')) names.set(v, k)
   const nameOf = (pt: Pt, i: number): string => {
     const direct = names.get(pt)
     if (direct) return direct

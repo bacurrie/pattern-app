@@ -25,7 +25,9 @@
   --pattern-sa: #9fb3c8;
   --pattern-note: #ffd479;
   --pattern-mark: #9fd3ff;
-  --pattern-stroke: 0.8;    /* mm; FreeSewing draws in mm */
+  --pattern-stroke: 0.8;    /* line weight (screen px, non-scaling) */
+  --edit-color: #9fd3ff;    /* selected piece, anchors, handles */
+  --edit-handle: #ffd479;
 
   /* 3D (read once at start-up) */
   --viewer-bg: #2b323a;
@@ -126,6 +128,18 @@ summary { cursor: pointer; }
 .pattern-stage .text-4xl { font-size: 18px; }
 .pattern-stage .center { text-anchor: middle; }
 .pattern-stage .right { text-anchor: end; }
+
+/* ==== Editing layer ===================================================== */
+.tool-bar { display: flex; flex-wrap: wrap; gap: var(--space); align-items: center; justify-content: space-between; }
+.pattern-stage .fs-replaced { display: none; }
+.pattern-stage .fs-stale { opacity: 0.25; }
+.pattern-stage .piece-outline { fill: rgba(255, 255, 255, 0.02); stroke: var(--pattern-line); stroke-width: calc(var(--pattern-stroke) * 2); pointer-events: all; cursor: move; }
+.pattern-stage .piece-outline.edited { stroke-dasharray: none; }
+.pattern-stage .piece-outline.selected { stroke: var(--edit-color); stroke-width: calc(var(--pattern-stroke) * 3); }
+.pattern-stage .handle-line { stroke: var(--edit-handle); stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
+.pattern-stage .handle { fill: var(--bg); stroke: var(--edit-handle); stroke-width: 1.5; cursor: pointer; }
+.pattern-stage .anchor { fill: var(--bg); stroke: var(--edit-color); stroke-width: 1.5; vector-effect: non-scaling-stroke; cursor: pointer; }
+.pattern-stage .anchor.selected { fill: var(--edit-color); }
 
 /* ==== 3D ================================================================== */
 .viewer-stage { background: var(--viewer-bg); }
